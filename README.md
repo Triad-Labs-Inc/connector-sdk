@@ -18,6 +18,9 @@ for the accepted architecture and planned scope.
 
 - `@triadlabs/connectors-gdrive` — Google Drive connector (authentication,
   backfill, incremental sync, extraction)
+- [`@triadlabs/connectors-hubspot`](packages/hubspot/README.md) — read-only
+  HubSpot CRM lookups (deal search, deals with companies and contacts, health
+  checks, Service Key verification) and deal-to-Markdown rendering
 - [`@triadlabs/connectors-cli`](packages/cli/README.md) — standalone Google
   Drive-to-Markdown dump CLI
 

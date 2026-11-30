@@ -72,3 +72,17 @@ service account the test folder is shared with. See
 cd examples/impersonation
 SERVICE_ACCOUNT=<robot email> pnpm start --folder <id-or-url> --force-refresh
 ```
+
+## `hubspot-live-check/`
+
+Read-only live check for `@triadlabs/connectors-hubspot` with a customer-style
+HubSpot Service Key: verifies the key, probes the invalid-key response, runs a
+closed-won search with companies, reads one deal, and checks deal health. Each
+step prints PASS/FAIL plus the HTTP calls made. See
+[`hubspot-live-check/README.md`](hubspot-live-check/README.md) for creating the
+key.
+
+```bash
+cd examples/hubspot-live-check
+pnpm check [--query <text>] [--deal <id>] [--show-names]
+```
