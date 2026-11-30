@@ -1,0 +1,17 @@
+{
+  "name": "@triadlabs/example-hubspot-live-check",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "pnpm --filter @triadlabs/connectors-hubspot... build && tsx check.ts"
+  },
+  "dependencies": {
+    "@triadlabs/connectors-hubspot": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.8.3"
+  }
+}
