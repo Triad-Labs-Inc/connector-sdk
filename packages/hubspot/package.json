@@ -1,0 +1,32 @@
+{
+  "name": "@triadlabs/connectors-hubspot",
+  "version": "0.1.0",
+  "description": "Read-only HubSpot CRM plumbing for consumer-owned stores",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsup src/index.ts --format esm --dts --clean",
+    "typecheck": "tsc --noEmit"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "dependencies": {
+    "@triadlabs/connectors-core": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^20"
+  }
+}
