@@ -164,6 +164,48 @@ timestamp. `webViewLink` preserves the provider's browser link; `url` is a
 provider-neutral alias for consumers that use one shared document model. At
 least one is present when Drive supplies a viewable link.
 
+## HubSpot connector
+
+The second package is `@triadlabs/connectors-hubspot`. Its first consumers do
+not sync documents; they look up CRM records. A user picks a closed-won deal, the
+app reads that deal with its companies and contacts, checks later that it can
+still read it, and hands an agent a rendered copy.
+
+### Record lookups next to the document contract
+
+Connectors may expose read-only record lookups next to the document contract.
+Record reads live in the source package, typed for that source: deals,
+companies, and contacts are not documents and are not forced into
+`ConnectorDocument`. Core is unchanged; the package depends on
+`@triadlabs/connectors-core` 0.1.0 for the shared document type and error
+classes only.
+
+`renderDealDocument` is the bridge. It is a pure function from a deal to a
+`ConnectorDocument` with deterministic Markdown and the same content hash as
+the Drive connector. Volatile metadata (modified time, record URLs, render
+time) stays out of the Markdown so the hash follows content. A document sync
+surface for HubSpot (listing and incremental change detection over
+`ConnectorDocument`s) is future work.
+
+### Authentication
+
+The customer's admin creates a read-only HubSpot Service Key with the deals,
+companies, and contacts read scopes and pastes it into the consumer's app; the
+consumer stores it and passes it in. The key is a bearer token. Credentials are
+a discriminated union behind one small auth seam, so OAuth can be added later
+as a second credential type without touching the request code. As with Drive,
+the package stores no credentials and runs no consent UI.
+
+### Behaviour
+
+The client uses HubSpot's date-based API paths, pinned by one version constant.
+Closed-won is resolved per account from the deal pipelines (every stage whose
+probability is exactly 1) rather than assumed to be a fixed stage ID. Pipelines
+are cached per client for a few minutes. Provider failures carry status,
+retryability, and retry delay without credentials or response bodies; the
+health check maps them to outcomes instead of throwing. The package never
+retries on its own: the consumer owns retries and scheduling, as with Drive.
+
 ## CLI
 
 The repository ships a `triad-connectors` CLI. Its first command is:
@@ -204,7 +246,10 @@ The root package is private tooling. Publishable source packages use the
    cursor-based polling.
 3. Standalone CLI and local dump contract.
 4. Integration and failure-mode tests against representative Drive fixtures.
-5. HubSpot connector using the same normalized output and consumer-owned sink.
+5. HubSpot connector: read-only record lookups (deal search, deal reads with
+   companies and contacts, health checks, key verification) with
+   `renderDealDocument` producing the same normalized output. A HubSpot
+   document sync surface follows later.
 6. Additional sources only after the Google Drive design proves reusable.
 
 Deferred work includes image OCR or captioning, webhook push sync, and
