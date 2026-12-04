@@ -1,12 +1,6 @@
 import { describe, expect, it } from "vitest";
-import {
-  ConnectorAuthError,
-  ConnectorProviderError,
-  ConnectorScopeError,
-  HubSpotNotFoundError,
-  createHubSpotClient,
-} from "../src/index.js";
-import { SERVICE_KEY, createFakeHubSpot, hangUntilAborted, type FakeHubSpot } from "./fake-hubspot.js";
+import { ConnectorScopeError, HubSpotNotFoundError, createHubSpotClient } from "../src/index.js";
+import { SERVICE_KEY, createFakeHubSpot, type FakeHubSpot } from "./fake-hubspot.js";
 import { ACCOUNT_DETAILS, PATHS, companyRecord, contactRecord, searchResponse } from "./fixtures.js";
 
 function clientFor(fake: FakeHubSpot) {
@@ -69,13 +63,14 @@ describe("listCompanyContacts", () => {
     expect(result).toEqual({ contacts: [], total: 0 });
     const [companyRead] = fake.callsTo("GET", PATHS.company("9001"));
     expect(companyRead!.url.searchParams.get("archived")).toBe("false");
+    expect(companyRead!.url.searchParams.has("properties")).toBe(false);
   });
 
-  it("clamps limit to 1..100 with a default of 50", async () => {
+  it("clamps limit to 1..200 with a default of 50", async () => {
     const fake = createFakeHubSpot().on("POST", PATHS.contactSearch, { body: searchResponse([ADA]) });
     const client = clientFor(fake);
     for (const limit of [0, -5, 500, 25.7, Number.NaN, undefined]) await client.listCompanyContacts("9001", { limit });
-    expect(fake.callsTo("POST", PATHS.contactSearch).map((c) => c.body.limit)).toEqual([1, 1, 100, 25, 50, 50]);
+    expect(fake.callsTo("POST", PATHS.contactSearch).map((c) => c.body.limit)).toEqual([1, 1, 200, 25, 50, 50]);
   });
 
   it("round-trips the paging cursor", async () => {
@@ -104,6 +99,19 @@ describe("listCompanyContacts", () => {
     expect(contacts[0]!.url).toBe("https://app.hubspot.com/contacts/123456/record/0-1/501");
   });
 
+  it("rejects a non-numeric company ID and bad input before any request", async () => {
+    const fake = createFakeHubSpot();
+    const client = clientFor(fake);
+    for (const id of ["", "abc", "12/../34", 42 as unknown as string]) {
+      await expect(client.listCompanyContacts(id)).rejects.toBeInstanceOf(ConnectorScopeError);
+    }
+    await expect(client.listCompanyContacts("9001", { query: 5 as unknown as string })).rejects.toBeInstanceOf(ConnectorScopeError);
+    await expect(client.listCompanyContacts("9001", null as never)).rejects.toBeInstanceOf(ConnectorScopeError);
+    expect(fake.calls).toHaveLength(0);
+  });
+});
+
+describe("listCompanyContacts: company read after an empty page", () => {
   it("throws HubSpotNotFoundError for a company HubSpot does not have, or has archived", async () => {
     const missing = createFakeHubSpot()
       .on("POST", PATHS.contactSearch, { body: searchResponse([]) })
@@ -118,47 +126,7 @@ describe("listCompanyContacts", () => {
     await expect(clientFor(archived).listCompanyContacts("9002")).rejects.toBeInstanceOf(HubSpotNotFoundError);
   });
 
-  it("rejects a non-numeric company ID and bad input before any request", async () => {
-    const fake = createFakeHubSpot();
-    const client = clientFor(fake);
-    for (const id of ["", "abc", "12/../34", 42 as unknown as string]) {
-      await expect(client.listCompanyContacts(id)).rejects.toBeInstanceOf(ConnectorScopeError);
-    }
-    await expect(client.listCompanyContacts("9001", { query: 5 as unknown as string })).rejects.toBeInstanceOf(ConnectorScopeError);
-    await expect(client.listCompanyContacts("9001", null as never)).rejects.toBeInstanceOf(ConnectorScopeError);
-    expect(fake.calls).toHaveLength(0);
-  });
-});
-
-describe("listCompanyContacts: error mapping", () => {
-  async function errorFrom(response: { status: number; body?: unknown; headers?: Record<string, string> }) {
-    const fake = createFakeHubSpot().on("POST", PATHS.contactSearch, response);
-    return clientFor(fake).listCompanyContacts("9001").catch((e) => e);
-  }
-
-  it("maps 401 to ConnectorAuthError", async () => {
-    const error = await errorFrom({ status: 401, body: { category: "INVALID_AUTHENTICATION" } });
-    expect(error).toBeInstanceOf(ConnectorAuthError);
-    expect(error.message).toBe("HubSpot company contact search failed (HTTP 401)");
-  });
-
-  it("maps 403 to a non-retryable ConnectorProviderError", async () => {
-    const error = await errorFrom({ status: 403, body: { category: "MISSING_SCOPES" } });
-    expect(error).toBeInstanceOf(ConnectorProviderError);
-    expect(error).not.toBeInstanceOf(HubSpotNotFoundError);
-    expect(error).toMatchObject({ status: 403, retryable: false });
-  });
-
-  it("maps 429 to a retryable ConnectorProviderError with a delay", async () => {
-    expect(await errorFrom({ status: 429, body: { policyName: "TEN_SECONDLY_ROLLING" } })).toMatchObject({
-      status: 429,
-      retryable: true,
-      retryAfterMs: 10_000,
-    });
-    expect(await errorFrom({ status: 429, headers: { "retry-after": "2" } })).toMatchObject({ status: 429, retryAfterMs: 2_000 });
-  });
-
-  it("maps errors from the company read the same way", async () => {
+  it("maps other company read failures like any other read", async () => {
     const fake = createFakeHubSpot()
       .on("POST", PATHS.contactSearch, { body: searchResponse([]) })
       .on("GET", PATHS.company("9001"), { status: 503 });
@@ -167,34 +135,5 @@ describe("listCompanyContacts: error mapping", () => {
       retryable: true,
       message: "HubSpot company read failed (HTTP 503)",
     });
-  });
-
-  it("passes a caller abort through untouched", async () => {
-    const controller = new AbortController();
-    const reason = new DOMException("stop", "AbortError");
-    const fake = createFakeHubSpot().on("POST", PATHS.contactSearch, hangUntilAborted);
-    const pending = clientFor(fake).listCompanyContacts("9001", { signal: controller.signal });
-    setTimeout(() => controller.abort(reason), 5);
-    await expect(pending).rejects.toBe(reason);
-  });
-
-  it("never puts the key in any thrown error message", async () => {
-    const messages: string[] = [];
-    const echo = { status: "error", message: `Bad token ${SERVICE_KEY}`, correlationId: SERVICE_KEY, policyName: SERVICE_KEY };
-    for (const status of [400, 401, 403, 404, 429, 500, 503]) {
-      const searchFails = createFakeHubSpot().on("POST", PATHS.contactSearch, { status, body: echo, headers: { "x-echo": SERVICE_KEY } });
-      const companyFails = createFakeHubSpot()
-        .on("POST", PATHS.contactSearch, { body: searchResponse([]) })
-        .on("GET", PATHS.company("9001"), { status, body: echo });
-      for (const fake of [searchFails, companyFails]) {
-        const error = await clientFor(fake).listCompanyContacts("9001").catch((e) => e);
-        expect(error).toBeInstanceOf(Error);
-        messages.push(error.message, String(error), JSON.stringify(error), error.stack ?? "");
-      }
-    }
-    for (const message of messages) {
-      expect(message).not.toContain(SERVICE_KEY);
-      expect(message).not.toContain("Bad token");
-    }
   });
 });

@@ -62,7 +62,7 @@ export interface HubSpotDealSearchResult {
 export interface HubSpotCompanyContactSearch {
   /** Free text matched by HubSpot against contact name, email, and its other default searchable properties; trimmed; empty means no text filter. */
   query?: string;
-  /** Default 50, clamped to 1..100. */
+  /** Default 50, clamped to 1..200. */
   limit?: number;
   /** Opaque paging cursor from a previous result. */
   after?: string;

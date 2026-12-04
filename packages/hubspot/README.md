@@ -166,7 +166,7 @@ the same shape and fields as `getDeal`'s contacts (`id`, `firstName`,
 | Field | Meaning |
 | --- | --- |
 | `query` | Free text, trimmed. Empty means no text filter. |
-| `limit` | Default 50, clamped to 1–100. |
+| `limit` | Default 50, clamped to 1–200. |
 | `after` | The `after` cursor from a previous result. |
 
 It is one CRM contact search per page, filtered on `associations.company`, so

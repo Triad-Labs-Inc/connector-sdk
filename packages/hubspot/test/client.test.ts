@@ -127,21 +127,29 @@ describe("credential validation", () => {
   });
 });
 
-describe("error mapping for searchDeals and getDeal", () => {
+describe("error mapping for searchDeals, getDeal, and listCompanyContacts", () => {
   async function errorFrom(response: { status: number; body?: unknown; headers?: Record<string, string> }, now?: () => number) {
-    const fake = fakeWithPipelines().on("POST", PATHS.search, response).on("GET", PATHS.deal("1001"), response);
+    const fake = fakeWithPipelines()
+      .on("POST", PATHS.search, response)
+      .on("GET", PATHS.deal("1001"), response)
+      .on("POST", PATHS.contactSearch, response);
     const client = clientFor(fake, { now });
     const searchError = await client.searchDeals().catch((e) => e);
     const getError = await client.getDeal("1001").catch((e) => e);
+    const contactsError = await client.listCompanyContacts("9001").catch((e) => e);
     expect(getError.constructor).toBe(searchError.constructor);
-    return { searchError, getError };
+    expect(contactsError.constructor).toBe(searchError.constructor);
+    const fields = (e: any) => [e.status, e.retryable, e.retryAfterMs];
+    expect(fields(contactsError)).toEqual(fields(searchError));
+    return { searchError, getError, contactsError };
   }
 
   it("maps 401 to ConnectorAuthError", async () => {
-    const { searchError, getError } = await errorFrom({ status: 401, body: { status: "error", message: "Authentication credentials not found.", category: "INVALID_AUTHENTICATION" } });
+    const { searchError, getError, contactsError } = await errorFrom({ status: 401, body: { status: "error", message: "Authentication credentials not found.", category: "INVALID_AUTHENTICATION" } });
     expect(searchError).toBeInstanceOf(ConnectorAuthError);
     expect(searchError.message).toBe("HubSpot deal search failed (HTTP 401)");
     expect(getError.message).toBe("HubSpot deal read failed (HTTP 401)");
+    expect(contactsError.message).toBe("HubSpot company contact search failed (HTTP 401)");
   });
 
   it("maps 403 to a non-retryable ConnectorProviderError", async () => {
@@ -260,9 +268,10 @@ describe("error mapping for searchDeals and getDeal", () => {
       const fake = createFakeHubSpot()
         .on("GET", PATHS.pipelines, { status, body: echo, headers: { "x-echo": SERVICE_KEY } })
         .on("POST", PATHS.search, { status, body: echo })
-        .on("GET", PATHS.deal("1001"), { status, body: echo });
+        .on("GET", PATHS.deal("1001"), { status, body: echo })
+        .on("POST", PATHS.contactSearch, { status, body: echo });
       const client = clientFor(fake);
-      for (const attempt of [client.searchDeals(), client.searchDeals({ stage: "closedWon" }), client.getDeal("1001")]) {
+      for (const attempt of [client.searchDeals(), client.searchDeals({ stage: "closedWon" }), client.getDeal("1001"), client.listCompanyContacts("9001")]) {
         const error = await attempt.catch((e) => e);
         expect(error).toBeInstanceOf(Error);
         messages.push(error.message, String(error), JSON.stringify(error), error.stack ?? "");

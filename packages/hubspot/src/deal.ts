@@ -9,11 +9,11 @@ import {
   CONTACT_PROPERTIES,
   DEAL_DETAIL_PROPERTIES,
   DEAL_HEALTH_PROPERTIES,
-  HUBSPOT_API_VERSION,
   MAX_DEAL_ASSOCIATIONS,
 } from "./constants.js";
 import { requireDealId, urlBuilderFor, type ClientContext } from "./context.js";
-import { classifyFailure, HubSpotNotFoundError } from "./errors.js";
+import { readCrmRecord } from "./crm.js";
+import { classifyFailure } from "./errors.js";
 import { assignDefined, mapCompany, mapContact, mapDealSummary, prop, text, type CrmRecord } from "./mapping.js";
 import type { CallOptions, HubSpotCompany, HubSpotContact, HubSpotDeal, HubSpotDealHealth } from "./types.js";
 
@@ -23,20 +23,7 @@ function readDeal(
   properties: readonly string[],
   signal: AbortSignal | undefined,
 ): Promise<CrmRecord> {
-  return context.transport
-    .request<CrmRecord>({
-      operation: "HubSpot deal read",
-      method: "GET",
-      path: `/crm/objects/${HUBSPOT_API_VERSION}/deals/${dealId}`,
-      query: { properties, archived: false },
-      signal,
-    })
-    .then((record) => {
-      if (!record || typeof record !== "object" || record.archived === true) {
-        throw new HubSpotNotFoundError("HubSpot deal read failed (HTTP 404)");
-      }
-      return record;
-    });
+  return readCrmRecord(context, { object: "deals", id: dealId, operation: "HubSpot deal read", properties, signal });
 }
 
 export function createGetDeal(context: ClientContext) {
