@@ -13,6 +13,8 @@ export type {
   HubSpotClient,
   HubSpotClientOptions,
   HubSpotCompany,
+  HubSpotCompanyContactSearch,
+  HubSpotCompanyContactSearchResult,
   HubSpotContact,
   HubSpotCredentials,
   HubSpotDeal,
