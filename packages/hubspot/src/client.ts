@@ -1,6 +1,7 @@
 import { ConnectorAuthError } from "@triadlabs/connectors-core";
 import { createAccountLookup } from "./account.js";
 import { createAuthProvider } from "./auth.js";
+import { createListCompanyContacts } from "./company-contacts.js";
 import { DEFAULT_TIMEOUT_MS } from "./constants.js";
 import type { ClientContext } from "./context.js";
 import { createCheckDeal, createGetDeal } from "./deal.js";
@@ -34,5 +35,6 @@ export function createHubSpotClient(options: HubSpotClientOptions): HubSpotClien
     searchDeals: createSearchDeals(context),
     getDeal: createGetDeal(context),
     checkDeal: createCheckDeal(context),
+    listCompanyContacts: createListCompanyContacts(context),
   };
 }

@@ -169,7 +169,9 @@ least one is present when Drive supplies a viewable link.
 The second package is `@triadlabs/connectors-hubspot`. Its first consumers do
 not sync documents; they look up CRM records. A user picks a closed-won deal, the
 app reads that deal with its companies and contacts, checks later that it can
-still read it, and hands an agent a rendered copy.
+still read it, and hands an agent a rendered copy. A person picker lists the
+contacts of the deal's company so the user picks a HubSpot contact instead of
+typing one.
 
 ### Record lookups next to the document contract
 
@@ -205,6 +207,18 @@ are cached per client for a few minutes. Provider failures carry status,
 retryability, and retry delay without credentials or response bodies; the
 health check maps them to outcomes instead of throwing. The package never
 retries on its own: the consumer owns retries and scheduling, as with Drive.
+
+A company's contacts are listed through CRM contact search filtered on
+`associations.company`, not by walking the company's associations and
+batch-reading the contacts. Search gives text matching, sorting (by last name),
+cursor paging, and a total in one call per page, the same shape as deal search;
+the association walk would need every association read before it could filter
+or sort, plus a batch read per hundred contacts. The cost is HubSpot's search
+limits: a few seconds of index lag, five requests per second per account, and
+10,000 results per query. Search cannot tell a missing company from one without
+contacts, so an empty page is followed by one company read, which turns a
+missing company into the same not-found error as a missing deal. The contacts
+read scope already covers the search; no scope was added.
 
 ## CLI
 
@@ -247,7 +261,8 @@ The root package is private tooling. Publishable source packages use the
 3. Standalone CLI and local dump contract.
 4. Integration and failure-mode tests against representative Drive fixtures.
 5. HubSpot connector: read-only record lookups (deal search, deal reads with
-   companies and contacts, health checks, key verification) with
+   companies and contacts, company contact lists, health checks, key
+   verification) with
    `renderDealDocument` producing the same normalized output. A HubSpot
    document sync surface follows later.
 6. Additional sources only after the Google Drive design proves reusable.

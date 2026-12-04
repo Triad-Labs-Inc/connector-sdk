@@ -12,6 +12,7 @@ an agent's context.
 
 - Search deals by name, optionally only closed-won, for a picker
 - Read one deal with its companies and contacts (association labels included)
+- List a company's contacts, filtered by name or email, for a person picker
 - A cheap, non-throwing "can we still read this deal?" health check
 - Verify a freshly pasted key, including which scopes are missing
 - Deterministic Markdown rendering with a SHA-256 `contentHash`
@@ -75,6 +76,9 @@ const deal = await hubspot.getDeal(deals[0].id);
 const document = renderDealDocument(deal);
 // document.markdown, document.contentHash — store them wherever you want.
 
+// Person picker: contacts at the deal's primary company.
+const { contacts } = await hubspot.listCompanyContacts(deal.company!.id, { query: "ada" });
+
 // Later: is the saved deal still readable?
 const health = await hubspot.checkDeal(deal.id);
 // "ok" | "notFound" | "reconnectRequired" | "forbidden" | "unavailable"
@@ -99,7 +103,7 @@ An empty or malformed key, or an unknown `auth.type`, throws
 be added later as a second credential type on the same client.
 
 Every method takes an `AbortSignal` (`options.signal`, or `input.signal` for
-`searchDeals`). Aborting rejects with your abort reason, untouched.
+`searchDeals` and `listCompanyContacts`). Aborting rejects with your abort reason, untouched.
 
 ### `verify(options?)`
 
@@ -145,6 +149,40 @@ that `contactsTruncated` is `true`. Associated records that HubSpot does not
 return in the batch read are skipped. A missing or archived deal throws
 `HubSpotNotFoundError`.
 
+### `listCompanyContacts(companyId, input?)`
+
+```ts
+listCompanyContacts(
+  companyId: string,
+  input?: { query?: string; limit?: number; after?: string; signal?: AbortSignal },
+): Promise<{ contacts: HubSpotContact[]; after?: string; total?: number }>
+```
+
+Every contact associated with the company, for picking a person. Contacts have
+the same shape and fields as `getDeal`'s contacts (`id`, `firstName`,
+`lastName`, `email`, `jobTitle`, `phone`, `url`); `associationLabels` is always
+`[]` here, since labels describe a deal association.
+
+| Field | Meaning |
+| --- | --- |
+| `query` | Free text, trimmed. Empty means no text filter. |
+| `limit` | Default 50, clamped to 1–200. |
+| `after` | The `after` cursor from a previous result. |
+
+It is one CRM contact search per page, filtered on `associations.company`, so
+paging, `total`, and the text match all come from HubSpot. `query` is HubSpot's
+search `query`: it matches first name, last name, and email, and also HubSpot's
+other default searchable contact properties (such as phone numbers and the
+contact's company name). Results are sorted by last name, A to Z; HubSpot
+decides where contacts without a last name fall. Walk `after` to list every
+contact; HubSpot's search stops at 10,000 results per query.
+
+A missing, archived, or invisible company throws `HubSpotNotFoundError`. A
+search only finds contacts, so when a page comes back empty the client reads
+the company once to tell "no contacts" from "no company"; a non-empty page
+costs just the search. HubSpot's search index lags writes by a few seconds, so
+a contact created or associated moments ago may not be listed yet.
+
 ### `checkDeal(dealId, options?)`
 
 One minimal deal read plus the cached pipelines. Never throws for provider
@@ -178,17 +216,17 @@ never an error), or leaves `url` undefined.
 
 ### IDs
 
-`dealId` must be HubSpot's numeric record ID; anything else throws
-`ConnectorScopeError` before a request is made.
+`dealId` and `companyId` must be HubSpot's numeric record IDs; anything else
+throws `ConnectorScopeError` before a request is made.
 
 ## Errors
 
-`searchDeals` and `getDeal` throw typed errors, catchable with `instanceof`:
+`searchDeals`, `getDeal`, and `listCompanyContacts` throw typed errors, catchable with `instanceof`:
 
 | Error | When |
 | --- | --- |
 | `ConnectorAuthError` | Malformed credentials at construction, or HubSpot answered 401 |
-| `ConnectorScopeError` | Invalid input, such as a non-numeric `dealId` |
+| `ConnectorScopeError` | Invalid input, such as a non-numeric `dealId` or `companyId` |
 | `HubSpotNotFoundError` | 404 (a `ConnectorProviderError` with `status: 404`, `retryable: false`) |
 | `ConnectorProviderError` | Every other failure, with `status`, `retryable`, and `retryAfterMs` |
 
@@ -212,7 +250,8 @@ body. The package makes no automatic retries: you own retries and scheduling.
 - **Requests share the customer's quotas.** Calls count against the account's
   daily API limit (shared with every other private integration in that
   account) and the search endpoints' limit of five requests per second per
-  account. Cache what you can and back off on `retryAfterMs`.
+  account. `searchDeals` and `listCompanyContacts` both use search, so debounce
+  a picker that searches as the user types. Cache what you can and back off on `retryAfterMs`.
 - **HubSpot's documentation says apps distributed to multiple accounts must
   use OAuth.** Service Keys are positioned for a customer's own integrations. OAuth support is planned as a
   second credential type on the same client.

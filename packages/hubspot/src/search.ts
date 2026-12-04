@@ -5,31 +5,14 @@ import {
   isPrimaryCompany,
   selectPrimaryCompany,
 } from "./associations.js";
-import { COMPANY_PROPERTIES, DEAL_SUMMARY_PROPERTIES, HUBSPOT_API_VERSION } from "./constants.js";
+import { COMPANY_PROPERTIES, DEAL_SUMMARY_PROPERTIES } from "./constants.js";
 import { optionalString, urlBuilderFor, type ClientContext } from "./context.js";
-import { mapCompany, mapDealSummary, recordId, text, type CrmRecord } from "./mapping.js";
+import { clampLimit, searchCrmPage, type SearchFilter } from "./crm.js";
+import { mapCompany, mapDealSummary, recordId, type CrmRecord } from "./mapping.js";
 import type { HubSpotDealSearch, HubSpotDealSearchResult } from "./types.js";
-
-interface SearchFilter {
-  propertyName: string;
-  operator: "EQ" | "IN";
-  value?: string;
-  values?: string[];
-}
-
-interface SearchResponse {
-  total?: unknown;
-  results?: CrmRecord[] | null;
-  paging?: { next?: { after?: unknown } | null } | null;
-}
 
 const DEFAULT_LIMIT = 10;
 const MAX_LIMIT = 200;
-
-export function clampLimit(limit: unknown): number {
-  if (typeof limit !== "number" || !Number.isFinite(limit)) return DEFAULT_LIMIT;
-  return Math.min(MAX_LIMIT, Math.max(1, Math.floor(limit)));
-}
 
 export function createSearchDeals(context: ClientContext) {
   return async function searchDeals(input: HubSpotDealSearch = {}): Promise<HubSpotDealSearchResult> {
@@ -52,28 +35,23 @@ export function createSearchDeals(context: ClientContext) {
     }
     if (pipelineId) filters.push({ propertyName: "pipeline", operator: "EQ", value: pipelineId });
 
-    const body: Record<string, unknown> = {
-      filterGroups: filters.length > 0 ? [{ filters }] : [],
-      properties: [...DEAL_SUMMARY_PROPERTIES],
-      // HubSpot's default order is oldest-created first, with or without free text;
-      // a picker wants the most recently closed deals at the top.
-      sorts: [{ propertyName: "closedate", direction: "DESCENDING" }],
-      limit: clampLimit(input.limit),
-    };
-    if (query) body.query = query;
-    if (after) body.after = after;
-
-    const [response, pipelines] = await Promise.all([
-      context.transport.request<SearchResponse>({
+    const [page, pipelines] = await Promise.all([
+      searchCrmPage(context, {
+        object: "deals",
         operation: "HubSpot deal search",
-        method: "POST",
-        path: `/crm/objects/${HUBSPOT_API_VERSION}/deals/search`,
-        body,
+        filters,
+        properties: DEAL_SUMMARY_PROPERTIES,
+        // HubSpot's default order is oldest-created first, with or without free text;
+        // a picker wants the most recently closed deals at the top.
+        sort: { propertyName: "closedate", direction: "DESCENDING" },
+        limit: clampLimit(input.limit, DEFAULT_LIMIT, MAX_LIMIT),
+        query,
+        after,
         signal,
       }),
       pipelinesPromise,
     ]);
-    const records = (Array.isArray(response?.results) ? response.results : []).filter((record) => recordId(record));
+    const records = page.records;
 
     const companies = new Map<string, { record: CrmRecord; primary: boolean }>();
     if (includeCompany && records.length > 0) {
@@ -107,9 +85,8 @@ export function createSearchDeals(context: ClientContext) {
     });
 
     const result: HubSpotDealSearchResult = { deals };
-    const next = text(response?.paging?.next?.after);
-    if (next) result.after = next;
-    if (typeof response?.total === "number" && Number.isFinite(response.total)) result.total = response.total;
+    if (page.after) result.after = page.after;
+    if (page.total !== undefined) result.total = page.total;
     return result;
   };
 }

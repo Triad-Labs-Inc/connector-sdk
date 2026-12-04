@@ -28,14 +28,22 @@ export async function urlBuilderFor(
   return ownUrls;
 }
 
-const DEAL_ID = /^\d+$/;
+const RECORD_ID = /^\d+$/;
 
 /** Deal IDs are numeric; this also keeps them safe to place in a URL path. */
 export function requireDealId(dealId: unknown): string {
-  if (typeof dealId !== "string" || !DEAL_ID.test(dealId)) {
+  if (typeof dealId !== "string" || !RECORD_ID.test(dealId)) {
     throw new ConnectorScopeError("dealId must be a numeric HubSpot deal ID");
   }
   return dealId;
+}
+
+/** Company IDs are numeric, like deal IDs. */
+export function requireCompanyId(companyId: unknown): string {
+  if (typeof companyId !== "string" || !RECORD_ID.test(companyId)) {
+    throw new ConnectorScopeError("companyId must be a numeric HubSpot company ID");
+  }
+  return companyId;
 }
 
 export function optionalString(value: unknown, name: string): string | undefined {

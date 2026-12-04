@@ -29,6 +29,7 @@ export interface HubSpotClient {
   searchDeals(input?: HubSpotDealSearch): Promise<HubSpotDealSearchResult>;
   getDeal(dealId: string, options?: CallOptions): Promise<HubSpotDeal>;
   checkDeal(dealId: string, options?: CallOptions): Promise<HubSpotDealHealth>;
+  listCompanyContacts(companyId: string, input?: HubSpotCompanyContactSearch): Promise<HubSpotCompanyContactSearchResult>;
 }
 
 export type HubSpotVerifyResult =
@@ -54,6 +55,23 @@ export interface HubSpotDealSearch {
 
 export interface HubSpotDealSearchResult {
   deals: HubSpotDealSummary[];
+  after?: string;
+  total?: number;
+}
+
+export interface HubSpotCompanyContactSearch {
+  /** Free text matched by HubSpot against contact name, email, and its other default searchable properties; trimmed; empty means no text filter. */
+  query?: string;
+  /** Default 50, clamped to 1..200. */
+  limit?: number;
+  /** Opaque paging cursor from a previous result. */
+  after?: string;
+  signal?: AbortSignal;
+}
+
+export interface HubSpotCompanyContactSearchResult {
+  /** Sorted by last name, A to Z. `associationLabels` is always empty here. */
+  contacts: HubSpotContact[];
   after?: string;
   total?: number;
 }

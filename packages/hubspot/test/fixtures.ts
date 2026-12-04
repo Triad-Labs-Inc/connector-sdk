@@ -8,6 +8,8 @@ import { createFakeHubSpot, type FakeHubSpot } from "./fake-hubspot.js";
 export const PATHS = {
   pipelines: "/crm/pipelines/2026-09/deals",
   search: "/crm/objects/2026-09/deals/search",
+  contactSearch: "/crm/objects/2026-09/contacts/search",
+  company: (id: string) => `/crm/objects/2026-09/companies/${id}`,
   deal: (id: string) => `/crm/objects/2026-09/deals/${id}`,
   dealAssociations: (id: string, to: "contacts" | "companies") => `/crm/objects/2026-09/deals/${id}/associations/${to}`,
   dealCompanyBatch: "/crm/associations/2026-09/deals/companies/batch/read",
